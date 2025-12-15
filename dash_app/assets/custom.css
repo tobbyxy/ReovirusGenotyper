@@ -1,0 +1,80 @@
+/* assets/custom.css */
+
+/* --- Main Theme and Colors --- */
+:root {
+    --primary-color: #0d6efd;
+    --secondary-color: #6c757d;
+    --background-color: #f8f9fa;
+    --card-background: #ffffff;
+    --text-color: #212529;
+    --success-color: #198754;
+    --error-color: #dc3545;
+    --info-color: #0dcaf0;
+    --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body {
+    background-color: var(--background-color);
+    font-family: var(--font-family);
+    color: var(--text-color);
+}
+
+/* --- Typography --- */
+h1, h2, h3, h4, h5, h6 {
+    font-weight: 300; /* Lighter font weight for headers */
+}
+
+/* --- Card Styling --- */
+.card {
+    border: none;
+    box-shadow: 0 4px 8px 0 rgba(0,0,0,0.05);
+    transition: all 0.3s ease-in-out;
+}
+
+.card:hover {
+    box-shadow: 0 8px 16px 0 rgba(0,0,0,0.1);
+}
+
+/* --- Textarea Styling --- */
+#sequence-input {
+    font-family: monospace;
+    font-size: 0.9rem;
+    border-radius: 5px;
+    border: 1px solid #ced4da;
+    padding: 10px;
+}
+
+#sequence-input:focus {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+}
+
+/* --- Button Styling --- */
+.btn-primary {
+    background-color: var(--primary-color);
+    border-color: var(--primary-color);
+    font-weight: 500;
+    transition: all 0.2s ease-in-out;
+}
+
+.btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+}
+
+/* --- Status and Results Styling --- */
+.status-text-success {
+    color: var(--success-color);
+    font-weight: 500;
+}
+.status-text-error {
+    color: var(--error-color);
+    font-weight: 500;
+}
+.status-text-info {
+    color: var(--info-color);
+    font-weight: 500;
+}
+.status-text-muted {
+    color: var(--secondary-color);
+}

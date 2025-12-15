@@ -1,0 +1,4 @@
+query_name,genotype,match_type,L1_nearest_ref,L1_cluster,M2_nearest_ref,M2_cluster
+2025071064,6-5,no_match,2023080106,6,2023078055,5
+2025073542,1-None,no_match,2023092637,1,,
+2025078942,1--1,no_match,2024045737-2,1,D19-003899,-1
