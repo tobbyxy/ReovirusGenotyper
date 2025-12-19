@@ -28,9 +28,9 @@ def main():
         update_status(status_file, "Running phylogenetic analysis...")
         
         run_analysis_cmd = [
-            'bash', 'run_analysis.sh',
-            '-q', args.query_fasta,
-            '-r', 'all_references',
+            'bash', '../run_analysis.sh',
+            '-q', f'../{args.query_fasta}',
+            '-r', '../all_references',
             '-o', os.path.join(run_dir, 'results'),
             '-s', args.segments
         ]
@@ -39,7 +39,8 @@ def main():
             run_analysis_cmd, 
             capture_output=True, 
             text=True,
-            check=False
+            check=False,
+            cwd='dash_app' # Run from dash_app directory
         )
         
         if run_analysis_process.returncode != 0:
@@ -56,10 +57,10 @@ def main():
         # Step 3: Run clean_mna.py
         update_status(status_file, "Assigning genotypes...")
         clean_mna_cmd = [
-            'python', 'clean_mna.py',
+            'python', '../clean_mna.py',
             '--results-dir', os.path.join(run_dir, 'results'),
-            '--genotype-meta', args.genotype_meta,
-            '--genotype-def', args.genotype_def,
+            '--genotype-meta', f'../{args.genotype_meta}',
+            '--genotype-def', f'../{args.genotype_def}',
             '--query-header', query_header_file,
             '--output-dir', os.path.join(run_dir, 'genotype_results'),
             '--segments', args.segments
@@ -69,7 +70,8 @@ def main():
             clean_mna_cmd, 
             capture_output=True, 
             text=True,
-            check=False
+            check=False,
+            cwd='dash_app' # Run from dash_app directory
         )
 
         if clean_mna_process.returncode != 0:

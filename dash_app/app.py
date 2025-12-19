@@ -15,7 +15,6 @@ os.makedirs(UPLOADS_DIR, exist_ok=True)
 RUNS_DIR = 'tmp_analysis_runs'
 os.makedirs(RUNS_DIR, exist_ok=True)
 
-# Add Font Awesome for icons
 FONT_AWESOME = "https://use.fontawesome.com/releases/v5.15.4/css/all.css"
 app = dash.Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP, FONT_AWESOME])
 
@@ -34,9 +33,6 @@ def save_sequence_to_fasta(sequence_content, filename_prefix="user_sequence"):
 
 # --- App Layout ---
 navbar = dbc.NavbarSimple(
-    children=[
-        dbc.NavItem(dbc.NavLink("GitHub", href="https://github.com/")), # Placeholder link
-    ],
     brand="Reovirus Genotyper",
     brand_href="#",
     color="primary",
@@ -48,165 +44,188 @@ app.layout = html.Div([
     navbar,
     dbc.Container([
         dbc.Row([
-            dbc.Col([
-                dbc.Card([
-                    dbc.CardHeader(html.H4("1. Enter Your Query Sequence")),
-                    dbc.CardBody([
-                        dcc.Textarea(
-                            id='sequence-input',
-                            placeholder='>MyQuerySequence\nATGCGTACGTACGTACGTAGCTAGCTAGCTAGCTAGC',
-                            style={'width': '100%', 'height': 200, 'font-family': 'monospace'}
-                        ),
-                        html.Div(id='sequence-input-status', className="mt-2")
-                    ])
-                ]),
-            ], width=12, className="mb-4"),
+            # Step 1 Card
+            dbc.Col(dbc.Card([
+                dbc.CardHeader(html.H4("Step 1: Run Phylogenetic Analysis")),
+                dbc.CardBody([
+                    html.Div("Paste your FASTA sequence:"),
+                    dcc.Textarea(id='sequence-input', placeholder='>MyQuery\nATGC...', style={'width': '100%', 'height': 150}),
+                    html.Div("Segments to process (space-separated):"),
+                    dbc.Input(id='segments-input-step1', type='text', value='l1'),
+                    dbc.Button([html.I(className="fas fa-play mr-2"), " Run Step 1"], id='run-step1-button', color="primary", className="mt-3"),
+                    html.Div(id='status-step1', className="mt-3")
+                ])
+            ]), width=6, className="mb-4"),
 
-            dbc.Col([
-                dbc.Card([
-                    dbc.CardHeader(html.H4("2. Configure Analysis Parameters")),
-                    dbc.CardBody([
-                        dbc.Row([
-                            dbc.Col(dbc.Label("Genotype Metadata File:"), width=12),
-                            dbc.Col(dbc.Input(id='genotype-meta-input', type='text', value='arv_meta.txt'), width=12),
-                        ]),
-                        dbc.Row([
-                            dbc.Col(dbc.Label("Genotype Definition File:"), width=12, className="mt-3"),
-                            dbc.Col(dbc.Input(id='genotype-def-input', type='text', value='sam_genotype_def.txt'), width=12),
-                        ]),
-                        dbc.Row([
-                            dbc.Col(dbc.Label("Segments to process:"), width=12, className="mt-3"),
-                            dbc.Col(dbc.Input(id='segments-input', type='text', value='l1'), width=12),
-                        ]),
-                    ])
-                ]),
-            ], width=12, className="mb-4"),
-
-            dbc.Col([
-                dbc.Card([
-                    dbc.CardHeader(html.H4("3. Run and Get Results")),
-                    dbc.CardBody([
-                        dbc.Button([html.I(className="fas fa-play mr-2"), " Run Analysis"], id='run-button', n_clicks=0, color="primary"),
-                        html.Div(id='status-output', className="mt-3")
-                    ])
-                ]),
-            ], width=12, className="mb-4"),
-            
-            dbc.Col(id='results-col', width=12, className="mb-4", children=[
-                dcc.Loading(
-                    id="loading-spinner",
-                    type="default",
-                    children=dbc.Card(dbc.CardBody(id='results-output'))
-                )
-            ]),
+            # Step 2 Card
+            dbc.Col(dbc.Card([
+                dbc.CardHeader(html.H4("Step 2: Assign Genotypes")),
+                dbc.CardBody([
+                    html.Div("Select a completed Step 1 run:"),
+                    dcc.Dropdown(id='runs-dropdown'),
+                    html.Div("Genotype Metadata File:"),
+                    dbc.Input(id='genotype-meta-input', type='text', value='arv_meta.txt'),
+                    html.Div("Genotype Definition File:"),
+                    dbc.Input(id='genotype-def-input', type='text', value='sam_genotype_def.txt'),
+                    dbc.Button([html.I(className="fas fa-cogs mr-2"), " Assign Genotype"], id='run-step2-button', color="success", className="mt-3"),
+                    html.Div(id='status-step2', className="mt-3")
+                ])
+            ]), width=6, className="mb-4"),
         ]),
-        
-        dcc.Store(id='run-id-store'),
-        dcc.Interval(id='interval-component', interval=2*1000, n_intervals=0, disabled=True),
+
+        # Results Area
+        dbc.Row(dbc.Col(
+            dcc.Loading(id="loading-spinner", type="default", children=dbc.Card(dbc.CardBody(id='results-output'))),
+            width=12
+        )),
+
+        dcc.Store(id='run-id-step1-store'),
+        dcc.Store(id='run-id-step2-store'),
+        dcc.Interval(id='interval-step1', interval=2000, disabled=True),
+        dcc.Interval(id='interval-step2', interval=2000, disabled=True),
     ], fluid=True)
 ])
 
 # --- Callbacks ---
-@app.callback(Output('sequence-input-status', 'children'), Input('sequence-input', 'value'), prevent_initial_call=True)
-def update_sequence_input_status(value):
-    if value:
-        return html.Div([html.I(className="fas fa-check-circle mr-2"), "Sequence entered."], className="text-success")
-    return html.Div([html.I(className="fas fa-info-circle mr-2"), "No sequence entered yet."], className="text-muted")
+@app.callback(
+    Output('runs-dropdown', 'options'),
+    [Input('interval-step1', 'n_intervals'),
+     Input('interval-step2', 'n_intervals')]
+)
+def populate_runs_dropdown(n1, n2):
+    completed_runs = []
+    if os.path.exists(RUNS_DIR):
+        for run_id in os.listdir(RUNS_DIR):
+            status_file = os.path.join(RUNS_DIR, run_id, 'status.json')
+            if os.path.exists(status_file):
+                with open(status_file, 'r') as f:
+                    try:
+                        status_data = json.load(f)
+                        if status_data.get('status') == 'Step 1 Complete':
+                            completed_runs.append({'label': run_id, 'value': run_id})
+                    except json.JSONDecodeError:
+                        continue # Skip malformed status files
+    return completed_runs
 
 @app.callback(
-    Output('run-id-store', 'data'),
-    Output('status-output', 'children', allow_duplicate=True),
-    Output('interval-component', 'disabled', allow_duplicate=True),
-    Output('results-output', 'children', allow_duplicate=True),
-    Input('run-button', 'n_clicks'),
-    State('sequence-input', 'value'),
-    State('genotype-meta-input', 'value'),
-    State('genotype-def-input', 'value'),
-    State('segments-input', 'value'),
+    [Output('run-id-step1-store', 'data'),
+     Output('status-step1', 'children'),
+     Output('interval-step1', 'disabled')],
+    [Input('run-step1-button', 'n_clicks')],
+    [State('sequence-input', 'value'),
+     State('segments-input-step1', 'value')],
     prevent_initial_call=True
 )
-def run_analysis_callback(n_clicks, sequence_content, meta_file, def_file, segments):
-    if n_clicks > 0:
-        if not sequence_content or not sequence_content.strip():
-            return dash.no_update, html.Div([html.I(className="fas fa-exclamation-triangle mr-2"), "Please paste a sequence first."], className="text-danger"), True, dash.no_update
+def run_step1_callback(n_clicks, sequence_content, segments):
+    if not sequence_content or not sequence_content.strip():
+        return dash.no_update, html.Div([html.I(className="fas fa-exclamation-triangle mr-2"), "Please paste a sequence."], className="text-danger"), True
 
-        run_id = str(uuid.uuid4())
-        query_fasta_path = save_sequence_to_fasta(sequence_content, filename_prefix=f"{segments.split()[0]}_input")
+    run_id = str(uuid.uuid4())
+    query_fasta_path = save_sequence_to_fasta(sequence_content, f"query_{run_id[:8]}")
 
-        command = [
-            'micromamba', 'run', '-n', 'reovirus-env', 'python', 'dash_app/run_pipeline_local.py',
-            '--run-id', run_id, '--query-fasta', query_fasta_path,
-            '--genotype-meta', meta_file, '--genotype-def', def_file, '--segments', segments
-        ]
-        
-        subprocess.Popen(command)
-        
-        status_msg = html.Div([dbc.Spinner(size="sm"), " Analysis started..."], className="text-info")
-        return run_id, status_msg, False, html.Div() # Enable interval, clear previous results
-    return dash.no_update, "Status: Waiting to start...", True, dash.no_update
+    command = [
+        'micromamba', 'run', '-n', 'reovirus-env', 'python', 'dash_app/run_step1_local.py',
+        '--run-id', run_id, '--query-fasta', query_fasta_path, '--segments', segments
+    ]
+    subprocess.Popen(command)
+
+    return run_id, html.Div([dbc.Spinner(size="sm"), " Running Step 1..."]), False
 
 @app.callback(
-    Output('status-output', 'children', allow_duplicate=True),
-    Output('results-output', 'children', allow_duplicate=True),
-    Output('interval-component', 'disabled'),
-    Input('interval-component', 'n_intervals'),
-    State('run-id-store', 'data'),
+    [Output('run-id-step2-store', 'data'),
+     Output('status-step2', 'children'),
+     Output('interval-step2', 'disabled')],
+    [Input('run-step2-button', 'n_clicks')],
+    [State('runs-dropdown', 'value'),
+     State('genotype-meta-input', 'value'),
+     State('genotype-def-input', 'value')],
     prevent_initial_call=True
 )
-def update_progress(n, run_id):
+def run_step2_callback(n_clicks, run_id, meta_file, def_file):
+    if not run_id:
+        return dash.no_update, html.Div([html.I(className="fas fa-exclamation-triangle mr-2"), "Please select a completed run."], className="text-danger"), True
+
+    print(f"--- Running Step 2 ---")
+    print(f"Run ID: {run_id}")
+    print(f"Meta File: {meta_file}")
+    print(f"Def File: {def_file}")
+    
+    command = [
+        'micromamba', 'run', '-n', 'reovirus-env', 'python', 'dash_app/run_step2_local.py',
+        '--run-id', run_id,
+        '--genotype-meta', meta_file, 
+        '--genotype-def', def_file
+    ]
+    print(f"Command: {' '.join(command)}")
+    subprocess.Popen(command)
+
+    return run_id, html.Div([dbc.Spinner(size="sm"), " Running Step 2..."]), False
+
+
+@app.callback(
+    [Output('status-step1', 'children', allow_duplicate=True),
+     Output('interval-step1', 'disabled', allow_duplicate=True)],
+    [Input('interval-step1', 'n_intervals')],
+    [State('run-id-step1-store', 'data')],
+    prevent_initial_call=True
+)
+def update_step1_progress(n, run_id):
     if not run_id:
         raise dash.exceptions.PreventUpdate
 
     status_file = os.path.join(RUNS_DIR, run_id, 'status.json')
     if os.path.exists(status_file):
         with open(status_file, 'r') as f:
-            status_data = json.load(f)
-        
-        status = status_data.get('status', 'Unknown')
-        details = status_data.get('details', '')
+            try:
+                status_data = json.load(f)
+                status = status_data.get('status', 'Unknown')
+                if status == 'Step 1 Complete':
+                    return html.Div([html.I(className="fas fa-check-circle mr-2"), "Step 1 Complete!"], className="text-success"), True
+                elif status == 'Error':
+                    return html.Div([html.I(className="fas fa-times-circle mr-2"), f" Error: {status_data.get('details')}"]), True
+                else:
+                    return html.Div([dbc.Spinner(size="sm"), f" {status}..."]), False
+            except json.JSONDecodeError:
+                return html.Div("Waiting for status..."), False
 
-        if status == "Complete":
-            results_csv = os.path.join(RUNS_DIR, run_id, 'genotype_results', 'final_genotype_calls.csv')
-            if os.path.exists(results_csv):
-                df = pd.read_csv(results_csv)
-                table = dbc.Table.from_dataframe(df, striped=True, bordered=True, hover=True, className="mt-3")
-                status_msg = html.Div([html.I(className="fas fa-check-circle mr-2"), " Analysis Complete!"], className="text-success")
-                results_div = html.Div([
-                    html.H4("Analysis Results"), table,
-                    html.A(dbc.Button([html.I(className="fas fa-download mr-2"), "Download Results CSV"], color="success"),
-                           href=f'/download_results?run_id={run_id}', target='_blank', download='final_genotype_calls.csv', className="mt-3")
-                ])
-                return status_msg, results_div, True
-            else:
-                status_msg = html.Div([html.I(className="fas fa-times-circle mr-2"), " Error: Results file not found."], className="text-danger")
-                return status_msg, html.Div(f"Error: Final results CSV not found at {results_csv}"), True
-        
-        elif status == "Error":
-            status_msg = html.Div([html.I(className="fas fa-times-circle mr-2"), f" Error: {details}"], className="text-danger")
-            return status_msg, html.Div(f"Pipeline failed. Details: {details}"), True
-        
-        else: # In progress
-            status_msg = html.Div([dbc.Spinner(size="sm"), f" {status} - {details}"], className="text-info")
-            return status_msg, dash.no_update, False
-            
-    return html.Div([dbc.Spinner(size="sm"), " Initializing..."], className="text-muted"), dash.no_update, False
+    return html.Div([dbc.Spinner(size="sm"), " Initializing..."]), False
 
-from flask import send_from_directory, request
-
-@app.server.route('/download_results')
-def download_results():
-    run_id = request.args.get('run_id')
+@app.callback(
+    [Output('status-step2', 'children', allow_duplicate=True),
+     Output('results-output', 'children', allow_duplicate=True),
+     Output('interval-step2', 'disabled', allow_duplicate=True)],
+    [Input('interval-step2', 'n_intervals')],
+    [State('run-id-step2-store', 'data')],
+    prevent_initial_call=True
+)
+def update_step2_progress(n, run_id):
     if not run_id:
-        return "No run_id provided", 400
-    
-    run_path = os.path.join(RUNS_DIR, run_id)
-    if os.path.exists(run_path) and os.path.abspath(run_path).startswith(os.path.abspath(RUNS_DIR)):
-        return send_from_directory(
-            directory=os.path.join(run_path, 'genotype_results'), 
-            path='final_genotype_calls.csv', 
-            as_attachment=True
-        )
-    return "File not found or invalid run_id.", 404
+        raise dash.exceptions.PreventUpdate
+
+    status_file = os.path.join(RUNS_DIR, run_id, 'status_step2.json')
+    if os.path.exists(status_file):
+        with open(status_file, 'r') as f:
+            try:
+                status_data = json.load(f)
+                status = status_data.get('status', 'Unknown')
+
+                if status == 'Complete':
+                    results_csv = os.path.join(RUNS_DIR, run_id, 'genotype_results', 'final_genotype_calls.csv')
+                    if os.path.exists(results_csv):
+                        df = pd.read_csv(results_csv)
+                        table = dbc.Table.from_dataframe(df, striped=True, bordered=True, hover=True)
+                        return "Step 2 Complete!", html.Div([html.H4("Final Genotype"), table]), True
+                    else:
+                        return "Error: Results file not found.", html.Div(), True
+                elif status == 'Error':
+                    return f"Error: {status_data.get('details')}", html.Div(), True
+                else:
+                    return html.Div([dbc.Spinner(size="sm"), f" {status}..."]), False
+            except json.JSONDecodeError:
+                return html.Div("Waiting for status..."), False
+
+    return html.Div([dbc.Spinner(size="sm"), " Initializing..."]), False
+
 
 if __name__ == '__main__':
     print("\n--- To run the Reovirus Genotyping Dash App ---")

@@ -33,11 +33,27 @@ fi
 
 mkdir -p "$OUTPUT_DIR"
 
+# Create a directory for cached reference alignments
+REF_ALN_DIR="reference_alignments"
+mkdir -p "$REF_ALN_DIR"
+
 # Loop through each segment provided in the SEGMENTS variable
 # For this workflow, we assume one query file corresponds to one segment analysis
 for segment_name in $SEGMENTS; do
     
     echo "Processing segment: $segment_name"
+    
+    # --- Reference Alignment Caching ---
+    ref_aln_file="$REF_ALN_DIR/${segment_name}_reassort.aln"
+    
+    # 1. Align reference sequences only if the cached file doesn't exist
+    if [ ! -f "$ref_aln_file" ]; then
+        echo "Reference alignment for $segment_name not found. Creating it..."
+        mafft --auto "$REF_DIR/${segment_name}_reassort.fasta" > "$ref_aln_file"
+        echo "Cached reference alignment to $ref_aln_file"
+    else
+        echo "Using existing reference alignment from $ref_aln_file"
+    fi
     
     seg_out="$OUTPUT_DIR/$segment_name"
     mkdir -p "$seg_out"
@@ -48,12 +64,9 @@ for segment_name in $SEGMENTS; do
         echo "Start time: $(date)"
         echo
 
-        # 1. Align reference sequences
-        mafft --auto "$REF_DIR/${segment_name}_reassort.fasta" > "$seg_out/${segment_name}_reassort.aln"
-
-        # 2. Add query sequence to alignment
+        # 2. Add query sequence to alignment (using the cached reference alignment)
         mafft --auto --keeplength --add "$QUERY_FILE" \
-            "$seg_out/${segment_name}_reassort.aln" > "$seg_out/${segment_name}_mafft.aln"
+            "$ref_aln_file" > "$seg_out/${segment_name}_mafft.aln"
 
         # 3. Generate pairwise distance matrix
         clustalo -i "$seg_out/${segment_name}_mafft.aln" \

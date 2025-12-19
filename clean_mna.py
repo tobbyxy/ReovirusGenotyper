@@ -31,16 +31,17 @@ def parse_distance_matrix(distance_file):
 def load_genotype_mapping(genotype_file, segments):
     """
     Load genotype mapping from file for multiple segments.
-    Returns a dictionary: {segment: {isolate_name: cluster_number}}
+    Returns a dictionary: {isolate_name: cluster_number}
     """
     df = pd.read_csv(genotype_file, sep='\t')
     
     genotype_maps = {}
     for segment in segments:
-        if segment in df.columns:
-            genotype_maps[segment] = dict(zip(df['Isolate'], df[segment]))
+        upper_segment = segment.upper() # Convert to uppercase
+        if upper_segment in df.columns:
+            genotype_maps[upper_segment] = dict(zip(df['Isolate'], df[upper_segment]))
         else:
-            print(f"Warning: Segment '{segment}' not found in genotype file")
+            print(f"Warning: Segment '{segment}' (looked for column '{upper_segment}') not found in genotype file")
     
     return genotype_maps
 
@@ -256,17 +257,34 @@ def process_multiple_segments(distance_files, genotype_file, segments,
     print(f"{'='*60}")
     
     if all_results:
+        # Before combining, extract a 'base_name' from the 'query_name'
+        # e.g., 'L1|SampleA' becomes 'SampleA'
+        for segment in all_results:
+            # Handle cases where there might not be a '|'
+            all_results[segment]['base_name'] = all_results[segment]['query_name'].apply(
+                lambda x: x.split('|', 1)[1] if '|' in x else x
+            )
+
         combined = None
         for segment, results in all_results.items():
+            # Rename columns to be segment-specific
             results_renamed = results.rename(columns={
                 'nearest_reference': f'{segment}_nearest_ref',
-                'cluster': f'{segment}_cluster'
+                'cluster': f'{segment}_cluster',
+                'query_name': f'{segment}_full_header' # Keep the original full header for reference
             })
             
+            # Keep only the base_name and the newly renamed segment-specific columns
+            cols_to_merge = ['base_name', f'{segment}_nearest_ref', f'{segment}_cluster', f'{segment}_full_header']
+            
             if combined is None:
-                combined = results_renamed
+                combined = results_renamed[cols_to_merge]
             else:
-                combined = combined.merge(results_renamed, on='query_name', how='outer')
+                # Merge on the 'base_name'
+                combined = combined.merge(results_renamed[cols_to_merge], on='base_name', how='outer')
+
+        # Rename the 'base_name' back to 'query_name' for the final report
+        combined = combined.rename(columns={'base_name': 'query_name'})
 
         for seg in segments:
                 col = f"{seg}_cluster"
@@ -318,6 +336,9 @@ def main():
     parser.add_argument("--segments", nargs='+', default=['l1', 'l2', 'l3', 'm1', 'm2', 'm3', 's1', 's2', 's3', 's4'], help="List of segments to process")
     
     args = parser.parse_args()
+
+    # Convert all segments to uppercase to match the column names in genotype_meta
+    args.segments = [s.upper() for s in args.segments]
 
     distance_files = {
         segment: os.path.join(args.results_dir, segment.lower(), f"{segment.lower()}_distances.mat")
